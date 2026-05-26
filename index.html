@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 图像生成工作台</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f7fa; min-height: 100vh; }
+.login-wrap { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+.login-box { background: #fff; padding: 40px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.08); width: 360px; }
+.login-box h1 { text-align: center; margin-bottom: 24px; color: #333; font-size: 22px; }
+.login-box input { width: 100%; padding: 12px 16px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 16px; font-size: 15px; }
+.login-box button { width: 100%; padding: 12px; background: #4f46e5; color: #fff; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; }
+.login-box button:hover { background: #4338ca; }
+
+.app { display: none; }
+header { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; }
+header h1 { font-size: 18px; color: #333; }
+.header-right { display: flex; align-items: center; gap: 16px; }
+.quota-badge { background: #ecfdf5; color: #059669; padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: 500; }
+.user-info { font-size: 14px; color: #666; }
+.btn-logout { background: none; border: 1px solid #ddd; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+
+.main { display: flex; max-width: 1400px; margin: 0 auto; padding: 24px; gap: 24px; }
+.panel-left { flex: 1; max-width: 480px; }
+.panel-right { flex: 1; }
+
+.card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.06); margin-bottom: 20px; }
+.card h3 { margin-bottom: 16px; font-size: 16px; color: #333; }
+
+textarea { width: 100%; min-height: 120px; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; resize: vertical; font-family: inherit; }
+textarea:focus { outline: none; border-color: #4f46e5; }
+
+.presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.preset-btn { padding: 8px 14px; border: 1px solid #e5e7eb; border-radius: 20px; background: #fff; cursor: pointer; font-size: 13px; transition: all .2s; }
+.preset-btn:hover { border-color: #4f46e5; color: #4f46e5; }
+.preset-btn.active { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+</style>
+</head>
+<body>
+<!-- 登录页 -->
+<div class="login-wrap" id="loginPage">
+  <div class="login-box">
+    <h1>AI 图像生成平台</h1>
+    <input id="loginUser" placeholder="用户名" value="">
+    <input id="loginPass" type="password" placeholder="密码" value="">
+    <button onclick="doLogin()">登 录</button>
+    <p id="loginErr" style="color:#ef4444;margin-top:12px;font-size:13px;text-align:center"></p>
+  </div>
+</div>
+
+<!-- 主应用 -->
+<div class="app" id="appPage">
+  <header>
+    <h1>AI 图像生成工作台</h1>
+    <div class="header-right">
+      <span class="quota-badge" id="quotaBadge">今日剩余: --</span>
+      <span class="user-info" id="userInfo"></span>
+      <button class="btn-logout" onclick="logout()">退出</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="panel-left">
+      <!-- 生成表单 -->
+      <div class="card">
+        <h3>图像描述</h3>
+        <textarea id="promptInput" placeholder="描述你想生成的图像内容...&#10;例如：一只可爱的卡通粽子，手持龙舟桨，端午节氛围"></textarea>
+
+        <h3 style="margin-top:16px">画面比例</h3>
+        <div class="presets" id="ratioPresets">
+          <button class="preset-btn active" data-ratio="1:1">1:1 正方形</button>
+          <button class="preset-btn" data-ratio="9:5.4">9:5.4 实体卡片</button>
+          <button class="preset-btn" data-ratio="16:9">16:9 横版</button>
+          <button class="preset-btn" data-ratio="9:16">9:16 竖版</button>
+        </div>
+
+        <h3>特殊模式</h3>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:16px;cursor:pointer">
+          <input type="checkbox" id="whiteBgCheck">
+          <span style="font-size:14px">纯白背景模式（适合印刷叠加文案）</span>
+        </label>
+
+        <button id="generateBtn" onclick="doGenerate()" style="width:100%;padding:14px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-size:16px;cursor:pointer">
+          生成图像
+        </button>
+        <p id="genStatus" style="text-align:center;margin-top:12px;font-size:13px;color:#666"></p>
+      </div>
+
+      <!-- 模板库 -->
+      <div class="card">
+        <h3>场景模板（点击填入）</h3>
+        <div id="templateList" class="presets"></div>
+      </div>
+    </div>
+
+    <div class="panel-right">
+      <!-- 当前生成结果 -->
+      <div class="card" id="resultCard" style="display:none">
+        <h3>生成结果</h3>
+        <img id="resultImg" style="width:100%;border-radius:8px;margin-top:12px">
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <a id="downloadLink" download style="flex:1;text-align:center;padding:10px;background:#059669;color:#fff;border-radius:6px;text-decoration:none;font-size:14px">下载原图</a>
+        </div>
+      </div>
+
+      <!-- 历史记录 -->
+      <div class="card">
+        <h3>历史记录</h3>
+        <div id="historyGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px"></div>
+        <button id="loadMoreBtn" onclick="loadHistory()" style="width:100%;margin-top:12px;padding:10px;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:6px;cursor:pointer;font-size:13px">加载更多</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('token');
+let currentRatio = '1:1';
+let historyPage = 1;
+
+window.onload = () => {
+  if (token) { showApp(); } else { showLogin(); }
+  document.querySelectorAll('[data-ratio]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-ratio]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentRatio = btn.dataset.ratio;
+    };
+  });
+};
+
+function api(path, opts = {}) {
+  const headers = {'Content-Type': 'application/json'};
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  return fetch(API + path, {...opts, headers}).then(async r => {
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || '请求失败');
+    return data;
+  });
+}
+
+function showLogin() { document.getElementById('loginPage').style.display='flex'; document.getElementById('appPage').style.display='none'; }
+function showApp() { document.getElementById('loginPage').style.display='none'; document.getElementById('appPage').style.display='block'; loadUserInfo(); loadTemplates(); loadHistory(); }
+
+async function doLogin() {
+  const u = document.getElementById('loginUser').value.trim();
+  const p = document.getElementById('loginPass').value;
+  try {
+    const data = await api('/api/login', {method:'POST', body: JSON.stringify({username:u, password:p})});
+    token = data.token; localStorage.setItem('token', token);
+    showApp();
+  } catch(e) { document.getElementById('loginErr').textContent = e.message; }
+}
+
+function logout() { token=null; localStorage.removeItem('token'); showLogin(); }
+
+async function loadUserInfo() {
+  try {
+    const data = await api('/api/me');
+    document.getElementById('userInfo').textContent = data.user.display_name || data.user.username;
+    document.getElementById('quotaBadge').textContent = '今日剩余: ' + data.today_remaining + ' 张';
+  } catch(e) { if(e.message.includes('过期')) logout(); }
+}
+
+async function loadTemplates() {
+  try {
+    const data = await api('/api/templates');
+    const el = document.getElementById('templateList');
+    if (!data.templates.length) { el.innerHTML = '<span style="color:#999;font-size:13px">暂无模板，管理员可在后台添加</span>'; return; }
+    el.innerHTML = data.templates.map(t => '<button class="preset-btn" onclick="applyTemplate(this)" data-tpl="' + t.prompt_template.replace(/"/g,'&quot;') + '">' + t.name + '</button>').join('');
+  } catch(e) {}
+}
+
+function applyTemplate(btn) { document.getElementById('promptInput').value = btn.dataset.tpl; }
+
+async function doGenerate() {
+  const prompt = document.getElementById('promptInput').value.trim();
+  if (!prompt) { alert('请输入图像描述'); return; }
+  const btn = document.getElementById('generateBtn');
+  const status = document.getElementById('genStatus');
+  btn.disabled = true; btn.textContent = '生成中...请等待';
+  status.textContent = '正在调用 AI 生成，通常需要 15-30 秒...';
+  try {
+    const data = await api('/api/generate', {method:'POST', body: JSON.stringify({
+      prompt, ratio: currentRatio, white_bg: document.getElementById('whiteBgCheck').checked
+    })});
+    document.getElementById('resultCard').style.display = 'block';
+    document.getElementById('resultImg').src = data.url;
+    document.getElementById('downloadLink').href = data.url;
+    document.getElementById('quotaBadge').textContent = '今日剩余: ' + data.today_remaining + ' 张';
+    status.textContent = '生成完成!';
+    historyPage = 1;
+    document.getElementById('historyGrid').innerHTML = '';
+    loadHistory();
+  } catch(e) { status.textContent = '生成失败: ' + e.message; }
+  finally { btn.disabled = false; btn.textContent = '生成图像'; }
+}
+
+async function loadHistory() {
+  try {
+    const data = await api('/api/history?page=' + historyPage + '&limit=12');
+    const grid = document.getElementById('historyGrid');
+    data.items.filter(i => i.status === 'done').forEach(item => {
+      const div = document.createElement('div');
+      div.style.cssText = 'cursor:pointer;border-radius:8px;overflow:hidden;border:1px solid #e5e7eb';
+      div.innerHTML = '<img src="/storage/' + item.file_path + '" style="width:100%;aspect-ratio:1;object-fit:cover">';
+      div.onclick = () => { document.getElementById('resultCard').style.display='block'; document.getElementById('resultImg').src='/storage/'+item.file_path; document.getElementById('downloadLink').href='/storage/'+item.file_path; };
+      grid.appendChild(div);
+    });
+    historyPage++;
+    if (data.items.length < 12) document.getElementById('loadMoreBtn').style.display = 'none';
+  } catch(e) {}
+}
+</script>
+</html>

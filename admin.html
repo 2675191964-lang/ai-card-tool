@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理后台 - AI 图像生成平台</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f0f2f5; min-height: 100vh; }
+.layout { display: flex; min-height: 100vh; }
+.sidebar { width: 220px; background: #1f2937; color: #fff; padding: 20px 0; }
+.sidebar h2 { padding: 0 20px; margin-bottom: 24px; font-size: 16px; color: #9ca3af; }
+.sidebar a { display: block; padding: 12px 20px; color: #d1d5db; text-decoration: none; font-size: 14px; }
+.sidebar a:hover, .sidebar a.active { background: #374151; color: #fff; }
+.content { flex: 1; padding: 24px; }
+.content h2 { margin-bottom: 20px; font-size: 20px; color: #1f2937; }
+.card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.06); margin-bottom: 20px; }
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: #fff; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.stat-card .num { font-size: 32px; font-weight: 700; color: #4f46e5; }
+.stat-card .label { font-size: 13px; color: #6b7280; margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+th { background: #f9fafb; font-weight: 600; color: #374151; }
+.btn { padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.btn-primary { background: #4f46e5; color: #fff; }
+.btn-danger { background: #ef4444; color: #fff; }
+.btn-success { background: #059669; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+.modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:100; align-items:center; justify-content:center; }
+.modal-overlay.show { display:flex; }
+.modal { background:#fff; border-radius:12px; padding:24px; width:420px; max-width:90vw; }
+.modal h3 { margin-bottom:16px; }
+.modal input, .modal textarea { width:100%; padding:10px; border:1px solid #ddd; border-radius:6px; margin-bottom:12px; font-size:14px; }
+.modal .actions { display:flex; gap:8px; justify-content:flex-end; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="sidebar">
+    <h2>管理后台</h2>
+    <a href="#" class="active" onclick="showTab('dashboard')">数据看板</a>
+    <a href="#" onclick="showTab('users')">用户管理</a>
+    <a href="#" onclick="showTab('gallery')">企业素材库</a>
+    <a href="#" onclick="showTab('templates')">模板管理</a>
+    <a href="#" onclick="showTab('settings')">API 配置</a>
+    <a href="/" style="margin-top:40px;color:#9ca3af">返回工作台</a>
+  </div>
+  <div class="content">
+    <div id="tab-dashboard">
+      <h2>数据看板</h2>
+      <div class="stats-row">
+        <div class="stat-card"><div class="num" id="statTotal">0</div><div class="label">累计生成</div></div>
+        <div class="stat-card"><div class="num" id="statToday">0</div><div class="label">今日生成</div></div>
+        <div class="stat-card"><div class="num" id="statUsers">0</div><div class="label">活跃用户</div></div>
+        <div class="stat-card"><div class="num" id="statAvg">0</div><div class="label">人均/日</div></div>
+      </div>
+      <div class="card"><h3 style="margin-bottom:16px">近7天消耗趋势</h3><canvas id="chartDaily" height="200"></canvas></div>
+      <div class="card"><h3 style="margin-bottom:16px">用户消耗排行</h3><table><thead><tr><th>用户</th><th>生成数量</th></tr></thead><tbody id="rankBody"></tbody></table></div>
+    </div>
+    <div id="tab-users" style="display:none">
+      <h2>用户管理 <button class="btn btn-primary" onclick="showModal('addUserModal')">+ 添加</button> <button class="btn btn-success" onclick="showModal('batchModal')">批量添加</button></h2>
+      <div class="card"><table><thead><tr><th>用户名</th><th>姓名</th><th>角色</th><th>日额度</th><th>今日已用</th><th>状态</th><th>操作</th></tr></thead><tbody id="usersBody"></tbody></table></div>
+    </div>
+    <div id="tab-gallery" style="display:none">
+      <h2>企业素材库</h2>
+      <div class="card"><div id="galleryGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px"></div><button class="btn" onclick="loadGallery()" style="margin-top:16px;width:100%;padding:10px;background:#f3f4f6;border:1px solid #e5e7eb">加载更多</button></div>
+    </div>
+    <div id="tab-templates" style="display:none">
+      <h2>模板管理 <button class="btn btn-primary" onclick="showModal('addTplModal')">+ 添加模板</button></h2>
+      <div class="card"><table><thead><tr><th>名称</th><th>分类</th><th>提示词</th><th>操作</th></tr></thead><tbody id="tplBody"></tbody></table></div>
+    </div>
+    <div id="tab-settings" style="display:none">
+      <h2>API 配置</h2>
+      <div class="card">
+        <p style="margin-bottom:16px;color:#666;font-size:14px">配置 OpenAI API 密钥，保存后立即生效，无需重启服务。</p>
+        <label style="display:block;margin-bottom:4px;font-size:13px;color:#374151;font-weight:600">OpenAI API Key</label>
+        <input id="cfgApiKey" placeholder="sk-..." style="width:100%;padding:10px;border:1px solid #ddd;border-radius:6px;margin-bottom:16px;font-size:14px">
+        <label style="display:block;margin-bottom:4px;font-size:13px;color:#374151;font-weight:600">API Base URL (用代理才填，否则留空)</label>
+        <input id="cfgBaseUrl" placeholder="https://api.openai.com/v1" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:6px;margin-bottom:16px;font-size:14px">
+        <label style="display:block;margin-bottom:4px;font-size:13px;color:#374151;font-weight:600">最大并发数 (同时生成图片的请求数)</label>
+        <input id="cfgConcurrent" type="number" value="5" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:6px;margin-bottom:16px;font-size:14px">
+        <label style="display:block;margin-bottom:4px;font-size:13px;color:#374151;font-weight:600">新用户默认日额度</label>
+        <input id="cfgQuota" type="number" value="50" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:6px;margin-bottom:24px;font-size:14px">
+        <button class="btn btn-primary" onclick="saveSettings()" style="padding:12px 24px;font-size:15px">保存配置</button>
+        <span id="settingsMsg" style="margin-left:12px;color:#059669;font-size:14px"></span>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- 添加用户弹窗 -->
+<div class="modal-overlay" id="addUserModal"><div class="modal"><h3>添加用户</h3><input id="newUsername" placeholder="用户名"><input id="newPassword" placeholder="密码" value="123456"><input id="newDisplayName" placeholder="姓名"><input id="newQuota" type="number" placeholder="日额度" value="50"><div class="actions"><button class="btn" onclick="closeModal('addUserModal')">取消</button><button class="btn btn-primary" onclick="doAddUser()">确认</button></div></div></div>
+<!-- 批量添加弹窗 -->
+<div class="modal-overlay" id="batchModal"><div class="modal"><h3>批量添加</h3><p style="font-size:13px;color:#666;margin-bottom:12px">每行: 用户名,密码,姓名</p><textarea id="batchInput" rows="8" placeholder="zhangsan,123456,张三"></textarea><div class="actions"><button class="btn" onclick="closeModal('batchModal')">取消</button><button class="btn btn-primary" onclick="doBatchAdd()">创建</button></div></div></div>
+<!-- 添加模板弹窗 -->
+<div class="modal-overlay" id="addTplModal"><div class="modal"><h3>添加模板</h3><input id="tplName" placeholder="名称"><input id="tplCategory" placeholder="分类"><textarea id="tplPrompt" rows="4" placeholder="提示词内容"></textarea><div class="actions"><button class="btn" onclick="closeModal('addTplModal')">取消</button><button class="btn btn-primary" onclick="doAddTemplate()">添加</button></div></div></div>
+<!-- PLACEHOLDER_SCRIPT -->
+<script>
+let token = localStorage.getItem('token');
+let galleryPage = 1;
+if (!token) { window.location.href = '/'; }
+function api(path, opts={}) {
+  const headers = {'Content-Type':'application/json','Authorization':'Bearer '+token};
+  return fetch(path,{...opts,headers}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.detail||'失败');return d;});
+}
+function showTab(name) {
+  document.querySelectorAll('[id^="tab-"]').forEach(el=>el.style.display='none');
+  document.getElementById('tab-'+name).style.display='block';
+  document.querySelectorAll('.sidebar a').forEach(a=>a.classList.remove('active'));
+  if(event&&event.target)event.target.classList.add('active');
+  if(name==='dashboard')loadDashboard();if(name==='users')loadUsers();
+  if(name==='gallery'){galleryPage=1;document.getElementById('galleryGrid').innerHTML='';loadGallery();}
+  if(name==='templates')loadTemplates();
+  if(name==='settings')loadSettings();
+}
+function showModal(id){document.getElementById(id).classList.add('show');}
+function closeModal(id){document.getElementById(id).classList.remove('show');}
+async function loadDashboard(){
+  const data=await api('/api/admin/stats?days=7');const users=await api('/api/admin/users');
+  const today=new Date().toISOString().slice(0,10);const tc=data.daily.find(d=>d.day===today);
+  document.getElementById('statTotal').textContent=data.total_all_time;
+  document.getElementById('statToday').textContent=tc?tc.count:0;
+  document.getElementById('statUsers').textContent=users.users.filter(u=>u.is_active).length;
+  const au=users.users.filter(u=>u.is_active&&u.role!=='admin').length;
+  document.getElementById('statAvg').textContent=au?Math.round(data.total_all_time/Math.max(data.daily.length,1)/au):0;
+  document.getElementById('rankBody').innerHTML=data.by_user.map(u=>'<tr><td>'+(u.display_name||u.username)+'</td><td>'+u.count+'</td></tr>').join('');
+  drawChart(data.daily);
+}
+function drawChart(daily){
+  const c=document.getElementById('chartDaily'),ctx=c.getContext('2d');
+  c.width=c.offsetWidth;c.height=200;ctx.clearRect(0,0,c.width,c.height);if(!daily.length)return;
+  const max=Math.max(...daily.map(d=>d.count),1),w=c.width/daily.length;
+  daily.forEach((d,i)=>{const h=(d.count/max)*160;ctx.fillStyle='#4f46e5';ctx.fillRect(i*w+w*0.2,180-h,w*0.6,h);ctx.fillStyle='#666';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText(d.day.slice(5),i*w+w/2,196);ctx.fillText(d.count,i*w+w/2,175-h);});
+}
+async function loadUsers(){
+  const data=await api('/api/admin/users');
+  document.getElementById('usersBody').innerHTML=data.users.map(u=>'<tr><td>'+u.username+'</td><td>'+u.display_name+'</td><td>'+(u.role==='admin'?'管理员':'普通')+'</td><td>'+u.daily_quota+'/天</td><td>'+u.today_used+'</td><td>'+(u.is_active?'<span style="color:#059669">正常</span>':'<span style="color:#ef4444">禁用</span>')+'</td><td><button class="btn btn-sm" onclick="toggleUser(\''+u.id+'\')">'+(u.is_active?'禁用':'启用')+'</button></td></tr>').join('');
+}
+async function doAddUser(){
+  await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:document.getElementById('newUsername').value,password:document.getElementById('newPassword').value,display_name:document.getElementById('newDisplayName').value,daily_quota:parseInt(document.getElementById('newQuota').value)||50})});
+  closeModal('addUserModal');loadUsers();alert('添加成功');
+}
+async function doBatchAdd(){
+  const lines=document.getElementById('batchInput').value.trim().split('\n').filter(l=>l.trim());
+  const users=lines.map(l=>{const p=l.split(',');return{username:p[0].trim(),password:p[1]?.trim()||'123456',display_name:p[2]?.trim()||p[0].trim()};});
+  const data=await api('/api/admin/users/batch',{method:'POST',body:JSON.stringify({users})});
+  closeModal('batchModal');loadUsers();alert('成功创建 '+data.count+' 个用户');
+}
+async function toggleUser(uid){await api('/api/admin/users/'+uid+'/toggle',{method:'PUT'});loadUsers();}
+async function loadGallery(){
+  const data=await api('/api/admin/gallery?page='+galleryPage+'&limit=20');
+  const grid=document.getElementById('galleryGrid');
+  data.items.forEach(item=>{const div=document.createElement('div');div.style.cssText='border-radius:8px;overflow:hidden;border:1px solid #e5e7eb';div.innerHTML='<img src="/storage/'+item.file_path+'" style="width:100%;aspect-ratio:1;object-fit:cover"><div style="padding:6px;font-size:11px;color:#666">'+(item.display_name||item.username)+'</div>';grid.appendChild(div);});
+  galleryPage++;
+}
+async function loadTemplates(){
+  const data=await api('/api/templates');
+  document.getElementById('tplBody').innerHTML=data.templates.map(t=>'<tr><td>'+t.name+'</td><td>'+t.category+'</td><td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+t.prompt_template+'</td><td><button class="btn btn-sm btn-danger" onclick="delTemplate(\''+t.id+'\')">删除</button></td></tr>').join('');
+}
+async function doAddTemplate(){
+  await api('/api/admin/templates',{method:'POST',body:JSON.stringify({name:document.getElementById('tplName').value,category:document.getElementById('tplCategory').value,prompt_template:document.getElementById('tplPrompt').value})});
+  closeModal('addTplModal');loadTemplates();alert('添加成功');
+}
+async function delTemplate(id){if(!confirm('确认删除?'))return;await api('/api/admin/templates/'+id,{method:'DELETE'});loadTemplates();}
+
+async function loadSettings(){
+  const data = await api('/api/admin/settings');
+  document.getElementById('cfgApiKey').value = '';
+  document.getElementById('cfgApiKey').placeholder = data.openai_api_key ? '当前: ' + data.openai_api_key + '（留空表示不修改）' : 'sk-...';
+  document.getElementById('cfgBaseUrl').value = data.openai_base_url || '';
+  document.getElementById('cfgConcurrent').value = data.max_concurrent;
+  document.getElementById('cfgQuota').value = data.default_daily_quota;
+}
+async function saveSettings(){
+  const body = {
+    openai_base_url: document.getElementById('cfgBaseUrl').value.trim(),
+    max_concurrent: document.getElementById('cfgConcurrent').value,
+    default_daily_quota: document.getElementById('cfgQuota').value,
+  };
+  const apiKey = document.getElementById('cfgApiKey').value.trim();
+  if (apiKey) body.openai_api_key = apiKey;
+  try {
+    const res = await api('/api/admin/settings', {method:'POST', body: JSON.stringify(body)});
+    document.getElementById('settingsMsg').textContent = '✓ ' + res.message;
+    setTimeout(()=>{ document.getElementById('settingsMsg').textContent=''; loadSettings(); }, 2000);
+  } catch(e) { alert('保存失败: ' + e.message); }
+}
+loadDashboard();
+</script>
+</body>
+</html>
